@@ -2,17 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { 
   Key, CheckCircle, AlertCircle, Loader2, Play, 
   Send, RefreshCw, Copy, Check, ExternalLink, UserCheck, 
-  FileText, Users, Terminal, Smartphone, Lock, Award, Eye, EyeOff
+  FileText, Users, Terminal, Smartphone, Lock, Award, Eye, EyeOff, ShieldCheck
 } from 'lucide-react';
+import { API_BASE_URL } from '../api';
 import './CGPayStudio.css';
-
-const getApiBaseUrl = () => {
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://127.0.0.1:8000/api';
-  }
-  return import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
-};
-const API_BASE_URL = getApiBaseUrl();
 
 const CGPayStudio = ({ user }) => {
   const isAdmin = user?.email === 'nknitishsingh94@gmail.com' || user?.app_metadata?.role === 'admin';

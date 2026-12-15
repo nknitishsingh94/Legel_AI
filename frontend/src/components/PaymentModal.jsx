@@ -3,6 +3,7 @@ import {
   X, Check, ShieldCheck, QrCode, CreditCard, Smartphone, 
   Lock, ArrowRight, Copy, CheckCircle2, AlertCircle, Loader2, Sparkles 
 } from 'lucide-react';
+import { API_BASE_URL } from '../api';
 import './PaymentModal.css';
 
 const PaymentModal = ({ isOpen, onClose, plan, billingCycle = 'monthly', user, onPaymentSuccess }) => {
@@ -53,7 +54,7 @@ const PaymentModal = ({ isOpen, onClose, plan, billingCycle = 'monthly', user, o
       }
 
       // Create Order from Backend
-      const res = await fetch('http://localhost:8000/api/payment/create-order', {
+      const res = await fetch(`${API_BASE_URL}/payment/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -79,7 +80,7 @@ const PaymentModal = ({ isOpen, onClose, plan, billingCycle = 'monthly', user, o
         handler: async function (response) {
           // Verify on backend
           try {
-            await fetch('http://localhost:8000/api/payment/verify', {
+            await fetch(`${API_BASE_URL}/payment/verify`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -126,29 +127,55 @@ const PaymentModal = ({ isOpen, onClose, plan, billingCycle = 'monthly', user, o
   };
 
   // 2. Card Payment Process
-  const handleCardPayment = (e) => {
+  const handleCardPayment = async (e) => {
     e.preventDefault();
     if (cardData.number.replace(/\s/g, '').length < 15 || !cardData.expiry || !cardData.cvv) {
       alert('Please fill in complete and valid card details.');
       return;
     }
     setLoading(true);
+    try {
+      await fetch(`${API_BASE_URL}/payment/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: plan?.id || 'pro',
+          billingCycle,
+          userEmail: user?.email,
+          userId: user?.id,
+          transactionId: `CARD_${Date.now()}`
+        })
+      });
+    } catch {}
     setTimeout(() => {
       simulateSuccess();
-    }, 1200);
+    }, 600);
   };
 
   // 3. UPI / QR verification
-  const handleUpiVerification = (e) => {
+  const handleUpiVerification = async (e) => {
     e.preventDefault();
     if (!utrNumber || utrNumber.length < 8) {
       alert('Please enter a valid 12-digit UPI Reference / UTR Number.');
       return;
     }
     setLoading(true);
+    try {
+      await fetch(`${API_BASE_URL}/payment/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: plan?.id || 'pro',
+          billingCycle,
+          userEmail: user?.email,
+          userId: user?.id,
+          transactionId: utrNumber
+        })
+      });
+    } catch {}
     setTimeout(() => {
       simulateSuccess();
-    }, 1200);
+    }, 600);
   };
 
   const simulateSuccess = () => {

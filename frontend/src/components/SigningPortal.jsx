@@ -1,19 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabase';
+import { API_BASE_URL } from '../api';
 import { 
   CheckCircle, AlertCircle, Loader2, ShieldCheck, PenTool, Type, 
   RotateCcw, Lock, FileText, Download, Printer, Stamp, Award, Check,
   Smartphone, KeyRound, ExternalLink, RefreshCw, Copy, Share2,
   Landmark, UserCheck, Shield, ChevronRight, Fingerprint, FileCheck
 } from 'lucide-react';
-
-const getApiBaseUrl = () => {
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://127.0.0.1:8000/api';
-  }
-  return import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
-};
-const API_BASE_URL = getApiBaseUrl();
 
 const SigningPortal = () => {
   const [loading, setLoading] = useState(true);
@@ -509,40 +502,55 @@ const SigningPortal = () => {
     const formattedTimestamp = now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
 
     try {
-      // 1. Update this signer record
-      await supabase.from('signatures').update({
-        status: 'Signed',
-        signature_data: finalSignature,
-        signed_at: now.toISOString(),
-        ip_address: `Verified Government Gateway (${methodLabel})`
-      }).eq('id', signatureData.id);
-
-      // 2. Record legally binding audit log
+      // 1. Persist via backend eSign portal endpoint (reliable even if Supabase is offline)
+      let backendUpdatedSigs = null;
       try {
+        const res = await fetch(`${API_BASE_URL}/esign/portal/${documentData.id}/${signatureData.id}/sign`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            signatureData: finalSignature,
+            methodLabel,
+            certificateId: certId
+          })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.allSignatures) backendUpdatedSigs = json.allSignatures;
+        }
+      } catch {}
+
+      // 2. Also update Supabase if online
+      let updatedSigs = backendUpdatedSigs;
+      try {
+        await supabase.from('signatures').update({
+          status: 'Signed',
+          signature_data: finalSignature,
+          signed_at: now.toISOString(),
+          ip_address: `Verified Government Gateway (${methodLabel})`
+        }).eq('id', signatureData.id);
+
         await supabase.from('audit_logs').insert([{
           document_id: documentData.id,
           action: `Digitally Signed by ${signatureData.signer_name} under Section 10A IT Act 2000 via ${methodLabel} (Cert: ${certId})`,
           performed_by: signatureData.signer_email,
           ip_address: 'Verified Government Gateway / Client'
         }]);
-      } catch (logErr) {
-        console.warn("Audit log insert skipped:", logErr);
-      }
 
-      // 3. Check if all signatures for this document are now signed
-      const { data: updatedSigs } = await supabase
-        .from('signatures')
-        .select('*')
-        .eq('document_id', documentData.id);
+        const { data: sbSigs } = await supabase
+          .from('signatures')
+          .select('*')
+          .eq('document_id', documentData.id);
 
-      const allDone = updatedSigs && updatedSigs.length > 0 && updatedSigs.every(s => s.id === signatureData.id || s.status === 'Signed');
-
-      try {
-        await supabase.from('documents').update({
-          status: allDone ? 'Signed' : 'Partially Signed'
-        }).eq('id', documentData.id);
-      } catch (docErr) {
-        console.warn("Document status update skipped:", docErr);
+        if (sbSigs && sbSigs.length > 0) {
+          updatedSigs = sbSigs;
+          const allDone = sbSigs.every(s => s.id === signatureData.id || s.status === 'Signed');
+          await supabase.from('documents').update({
+            status: allDone ? 'Signed' : 'Partially Signed'
+          }).eq('id', documentData.id);
+        }
+      } catch (sbErr) {
+        console.warn("Supabase signature sync skipped:", sbErr);
       }
 
       if (updatedSigs) setAllSignatures(updatedSigs);

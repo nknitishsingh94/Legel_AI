@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '../supabase';
+import { API_BASE_URL } from '../api';
 
 const fallbackTestimonials = [
   {
@@ -60,10 +61,17 @@ const Testimonials = () => {
         if (data && data.length > 0) {
           setFeedbacks(data);
         } else {
-          setFeedbacks(fallbackTestimonials);
+          throw new Error('No Supabase rows');
         }
       } catch (err) {
-        console.error("Error fetching feedbacks:", err);
+        try {
+          const res = await fetch(`${API_BASE_URL}/feedback`);
+          const json = await res.json();
+          if (json?.success && Array.isArray(json.feedbacks) && json.feedbacks.length > 0) {
+            setFeedbacks(json.feedbacks);
+            return;
+          }
+        } catch {}
         setFeedbacks(fallbackTestimonials);
       }
     };

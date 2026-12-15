@@ -19,7 +19,7 @@ const PrivacyPolicy = (props) => {
 
       <h3 style={{ fontSize: '1.5rem', color: '#111827', marginTop: '2.5rem', marginBottom: '1rem', fontWeight: 700 }}>2. How We Use Information</h3>
       <p style={{ marginBottom: '1.5rem' }}>
-        We use the information we collect to operate, maintain, and provide the features and functionality of the Wakalat AI service. **Your uploaded documents are processed ephemerally for the purpose of your queries and are not used to train our AI models.**
+        We use the information we collect to operate, maintain, and provide the features and functionality of the Wakalat AI service. <strong>Your uploaded documents are processed ephemerally for the purpose of your queries and are not used to train our AI models.</strong>
       </p>
 
       <h3 style={{ fontSize: '1.5rem', color: '#111827', marginTop: '2.5rem', marginBottom: '1rem', fontWeight: 700 }}>3. Data Security</h3>

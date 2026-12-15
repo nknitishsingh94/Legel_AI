@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../supabase';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+import { API_BASE_URL } from '../api';
 
 const FeedbackModal = ({ isOpen, onClose, user }) => {
   const [rating, setRating] = useState(5);
@@ -16,33 +15,54 @@ const FeedbackModal = ({ isOpen, onClose, user }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!user) {
-      setError('You must be logged in to submit feedback.');
-      return;
-    }
-    
     setIsSubmitting(true);
     setError('');
 
-    try {
-      const { error: submitError } = await supabase.from('feedbacks').insert([{
-        user_id: user.id,
-        name: name,
-        role: user?.user_metadata?.full_name ? 'User' : 'Advocate', // simplified role logic
-        text: text,
-        rating: rating
-      }]);
+    const payload = {
+      userId: user?.id || null,
+      name: name.trim(),
+      role: user?.user_metadata?.role_title || (user?.user_metadata?.full_name ? 'Advocate' : 'Legal Professional'),
+      text: text.trim(),
+      rating
+    };
 
-      if (submitError) throw submitError;
+    try {
+      if (user?.id) {
+        const { error: submitError } = await supabase.from('feedbacks').insert([{
+          user_id: user.id,
+          name: payload.name,
+          role: payload.role,
+          text: payload.text,
+          rating: payload.rating
+        }]);
+        if (submitError) throw submitError;
+      } else {
+        throw new Error('Fallback to backend');
+      }
 
       setSubmitted(true);
       setTimeout(() => {
         setSubmitted(false);
         onClose();
-      }, 2000);
+      }, 1800);
     } catch (err) {
-      console.error("Error submitting feedback:", err);
-      setError(err.message || 'Failed to submit feedback.');
+      try {
+        const res = await fetch(`${API_BASE_URL}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.detail || 'Failed to submit feedback.');
+        setSubmitted(true);
+        setTimeout(() => {
+          setSubmitted(false);
+          onClose();
+        }, 1800);
+      } catch (backendErr) {
+        console.error("Error submitting feedback:", backendErr);
+        setError(backendErr.message || 'Failed to submit feedback.');
+      }
     } finally {
       setIsSubmitting(false);
     }

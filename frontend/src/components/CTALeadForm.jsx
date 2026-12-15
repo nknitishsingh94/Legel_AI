@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { submitDemoLead } from '../api';
 
 const CTALeadForm = ({ onGetStarted }) => {
   const [formData, setFormData] = useState({
@@ -29,27 +30,39 @@ const CTALeadForm = ({ onGetStarted }) => {
     setStatus('loading');
     setErrorMessage('');
     
+    const payload = { 
+      name: formData.name, 
+      email: formData.email, 
+      firmName: formData.firmName,
+      phone: `${formData.countryCode} ${formData.phone}`,
+      teamSize: formData.teamSize
+    };
+
     try {
       const { error } = await supabase
         .from('demo_requests')
-        .insert([
-          { 
-            name: formData.name, 
-            email: formData.email, 
-            firm_name: formData.firmName,
-            phone: `${formData.countryCode} ${formData.phone}`,
-            team_size: formData.teamSize
-          }
-        ]);
+        .insert([{ 
+          name: payload.name, 
+          email: payload.email, 
+          firm_name: payload.firmName,
+          phone: payload.phone,
+          team_size: payload.teamSize
+        }]);
         
       if (error) throw error;
       
       setStatus('success');
       setFormData({ name: '', email: '', firmName: '', phone: '', countryCode: '🇮🇳 +91', teamSize: '1-5' });
     } catch (err) {
-      console.error('Error submitting form:', err);
-      setStatus('error');
-      setErrorMessage('Failed to submit request. Please ensure the "demo_requests" table exists in Supabase.');
+      try {
+        await submitDemoLead(payload);
+        setStatus('success');
+        setFormData({ name: '', email: '', firmName: '', phone: '', countryCode: '🇮🇳 +91', teamSize: '1-5' });
+      } catch (backendErr) {
+        console.error('Error submitting form:', backendErr);
+        setStatus('error');
+        setErrorMessage(backendErr.message || 'Failed to submit request. Please try again.');
+      }
     }
   };
 

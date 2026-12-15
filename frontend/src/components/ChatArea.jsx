@@ -1,14 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, User, ShieldAlert, Loader2, FileText, Search, Settings, ArrowRight } from 'lucide-react';
 import { supabase } from '../supabase';
-
-const getApiBaseUrl = () => {
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://127.0.0.1:8000/api';
-  }
-  return import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
-};
-const API_BASE_URL = getApiBaseUrl();
+import { API_BASE_URL } from '../api';
 
 const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageCount, setUsageCount }) => {
   const [messages, setMessages] = useState([]);
@@ -34,8 +27,19 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
     }
 
     const fetchMessages = async () => {
+      // Check local storage cache first
       try {
-        const { data, error } = await supabase
+        const cached = localStorage.getItem(`wakalat_chat_msgs_${activeChatId}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+          }
+        }
+      } catch {}
+
+      try {
+        const { data } = await supabase
           .from('messages')
           .select('*')
           .eq('chat_id', activeChatId)
@@ -45,7 +49,7 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
           setMessages(data);
         }
       } catch (err) {
-        console.error("Error loading chat messages:", err);
+        console.warn("Using local chat messages:", err);
       }
     };
 
@@ -85,14 +89,22 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
         clearInterval(streamInterval);
         setIsLoading(false);
 
-        // Save the AI message to Supabase once finished streaming
+        // Save the AI message to localStorage and Supabase once finished streaming
+        if (currentChatId) {
+          try {
+            const key = `wakalat_chat_msgs_${currentChatId}`;
+            const existing = JSON.parse(localStorage.getItem(key) || '[]');
+            const updated = [...existing.filter(m => m.id !== aiMsgId), { id: aiMsgId, sender: 'ai', text: fullText }];
+            localStorage.setItem(key, JSON.stringify(updated));
+          } catch {}
+        }
         if (user && currentChatId) {
           supabase.from('messages').insert([{
             id: aiMsgId,
             chat_id: currentChatId,
             sender: 'ai',
             text: fullText
-          }]).then().catch(err => console.error("Error saving AI message:", err));
+          }]).then().catch(() => {});
         }
       }
     }, 12);
@@ -102,8 +114,9 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
     const textToSend = (customInput || input || '').trim();
     if (!textToSend || isLoading) return;
 
-    if (usageCount >= 50) {
-      alert("You have reached your free limit of 50 AI legal research queries for this month. Please upgrade to Pro to continue.");
+    const isVip = user?.email === 'nknitishsingh94@gmail.com' || (user?.app_metadata?.plan || '').toLowerCase().includes('pro');
+    if (!isVip && usageCount >= 50) {
+      alert("You have reached your free limit of 50 AI legal research queries for this month. Please upgrade to Advocate Pro in Settings to continue.");
       return;
     }
 
@@ -139,7 +152,14 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
     setInput('');
     setIsLoading(true);
 
-    // Save User message to Supabase in background
+    // Save User message to localStorage + Supabase in background
+    if (currentChatId) {
+      try {
+        const key = `wakalat_chat_msgs_${currentChatId}`;
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        localStorage.setItem(key, JSON.stringify([...existing, userMsg]));
+      } catch {}
+    }
     if (user && currentChatId) {
       try {
         supabase.from('messages').insert([{
@@ -147,14 +167,11 @@ const ChatArea = ({ user, chats, setChats, activeChatId, setActiveChatId, usageC
           chat_id: currentChatId,
           sender: 'user',
           text: textToSend
-        }]).then().catch(err => console.error("Error saving user message:", err));
-      } catch (err) {
-        console.error("Error saving user message:", err);
-      }
+        }]).then().catch(() => {});
+      } catch {}
     }
 
     // Usage counter
-    const isVip = user?.email === 'nknitishsingh94@gmail.com';
     if (setUsageCount && !isVip) {
       setUsageCount(prev => prev + 1);
     }

@@ -6,6 +6,7 @@ import {
   AlertCircle, Shield, FileCheck
 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { createEsignRequests } from '../api';
 import './LegalEsignModal.css';
 
 const LegalEsignModal = ({
@@ -15,8 +16,6 @@ const LegalEsignModal = ({
   user,
   onSuccess
 }) => {
-  if (!isOpen || !selectedDoc) return null;
-
   const lawyerName = user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Adv. Nitish Singh');
   const formattedLawyer = lawyerName.startsWith('Adv.') ? lawyerName : `Adv. ${lawyerName}`;
 
@@ -53,6 +52,8 @@ const LegalEsignModal = ({
   const [multiSigningLinks, setMultiSigningLinks] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [allCopied, setAllCopied] = useState(false);
+
+  if (!isOpen || !selectedDoc) return null;
 
   // Add party
   const handleAddSigner = (role = 'Sender') => {
@@ -161,17 +162,33 @@ const LegalEsignModal = ({
 
       if (onSuccess) onSuccess();
     } catch (err) {
-      console.error("Signature request creation failed, using secure fallback generator:", err);
-      // Fallback in case table RLS or network issue
-      const mockLinks = signers.map((s, idx) => ({
-        ...s,
-        sigId: `sig_${Date.now()}_${idx}`,
-        link: `${window.location.origin}/sign/${selectedDoc.id || 'doc'}/sig_${Date.now()}_${idx}`
-      }));
-      setMultiSigningLinks({
-        docTitle: selectedDoc.title,
-        signers: mockLinks
-      });
+      console.warn("Supabase signature request creation failed, persisting via backend eSign API:", err);
+      try {
+        const apiRes = await createEsignRequests({
+          documentId: selectedDoc.id,
+          documentTitle: selectedDoc.title,
+          documentContent: selectedDoc.content,
+          signers
+        });
+        const backendLinks = (apiRes.signers || []).map((s) => ({
+          ...s,
+          link: `${window.location.origin}/sign/${selectedDoc.id}/${s.sigId}`
+        }));
+        setMultiSigningLinks({
+          docTitle: selectedDoc.title,
+          signers: backendLinks
+        });
+      } catch (backendErr) {
+        const mockLinks = signers.map((s, idx) => ({
+          ...s,
+          sigId: `sig_${Date.now()}_${idx}`,
+          link: `${window.location.origin}/sign/${selectedDoc.id || 'doc'}/sig_${Date.now()}_${idx}`
+        }));
+        setMultiSigningLinks({
+          docTitle: selectedDoc.title,
+          signers: mockLinks
+        });
+      }
       if (onSuccess) onSuccess();
     } finally {
       setIsSending(false);

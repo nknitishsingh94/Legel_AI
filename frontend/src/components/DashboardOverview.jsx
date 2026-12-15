@@ -10,10 +10,10 @@ import {
   Tooltip, ResponsiveContainer 
 } from 'recharts';
 import { supabase } from '../supabase';
+import { API_BASE_URL } from '../api';
 import FeedbackModal from './FeedbackModal';
+import PaymentModal from './PaymentModal';
 import './DashboardOverview.css';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
 const DEFAULT_CASES = [
   { id: 'case-1', title: 'Sharma v. State (Bail Appeal)', forum: 'Delhi High Court', type: 'Criminal / Bail (BNSS)', client: 'Rohit Sharma', status: 'Active', nextHearing: '24 Oct 2026', notes: 'Bail petition drafted under Sec 482 BNSS' },
@@ -23,8 +23,9 @@ const DEFAULT_CASES = [
   { id: 'case-5', title: 'TechCorp vs. Nexus IT Arbitration', forum: 'Arbitration Tribunal', type: 'Commercial Contracts', client: 'TechCorp India', status: 'Completed', nextHearing: 'Award Passed', notes: 'Final commercial arbitration award passed' }
 ];
 
-const DashboardOverview = ({ usageCount = 0, user, onNavigate }) => {
+const DashboardOverview = ({ usageCount = 0, user, onNavigate, onUpdateUser }) => {
   const isVip = user?.email === 'nknitishsingh94@gmail.com';
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   
   const limit = 50;
   const usagePercentage = isVip ? 0 : Math.min((usageCount / limit) * 100, 100);
@@ -255,7 +256,7 @@ const DashboardOverview = ({ usageCount = 0, user, onNavigate }) => {
                   ⚠️ You are approaching your monthly limit. Only {limit - usageCount} queries remaining.
                 </div>
               )}
-              <button onClick={() => alert("Chambers Pro subscription features available in Settings.")} className="btn-primary" style={{ padding: '0.5rem 1rem', fontSize: '0.875rem', width: '100%' }}>
+              <button onClick={() => setShowPaymentModal(true)} className="btn-primary" style={{ padding: '0.5rem 1rem', fontSize: '0.875rem', width: '100%' }}>
                 Upgrade Practice Plan
               </button>
             </>
@@ -725,6 +726,23 @@ const DashboardOverview = ({ usageCount = 0, user, onNavigate }) => {
         isOpen={showFeedbackModal} 
         onClose={() => setShowFeedbackModal(false)} 
         user={user} 
+      />
+
+      {/* Payment Modal */}
+      <PaymentModal
+        isOpen={showPaymentModal}
+        onClose={() => setShowPaymentModal(false)}
+        plan={{ id: 'pro', name: 'Advocate Pro' }}
+        billingCycle="monthly"
+        user={user}
+        onPaymentSuccess={() => {
+          if (onUpdateUser && user) {
+            onUpdateUser({
+              ...user,
+              app_metadata: { ...user.app_metadata, plan: 'Advocate Pro' }
+            });
+          }
+        }}
       />
     </div>
   );

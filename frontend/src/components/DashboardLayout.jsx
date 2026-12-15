@@ -14,7 +14,8 @@ const DashboardLayout = ({
   onDeleteChat,
   onNewChat,
   usageCount,
-  onLogout
+  onLogout,
+  onUpdateUser
 }) => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -81,6 +82,12 @@ const DashboardLayout = ({
         billingCycle="monthly"
         user={user}
         onPaymentSuccess={(details) => {
+          if (onUpdateUser && user) {
+            onUpdateUser({
+              ...user,
+              app_metadata: { ...user.app_metadata, plan: 'Advocate Pro' }
+            });
+          }
           console.log("Upgraded to Pro:", details);
         }}
       />
