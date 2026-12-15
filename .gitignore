@@ -25,3 +25,7 @@ npm-debug.log*
 # Python
 __pycache__/
 *.pyc
+
+# Local runtime fallback DB
+backend/api/data/
+
